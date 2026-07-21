@@ -7,6 +7,7 @@ const authRoutes =require("./routes/authRoutes");
 const userRoutes =require("./routes/userRoutes");
 const adminRoutes =require("./routes/adminRoutes");
 const productRoutes = require("./routes/productRoutes");
+const stockRoutes = require("./routes/stockRoutes");
 dotenv.config();
 
 connectDB();
@@ -21,6 +22,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/stock", stockRoutes);
 
 app.get("/", (req, res) => {
     res.send("Supermarket API Running");

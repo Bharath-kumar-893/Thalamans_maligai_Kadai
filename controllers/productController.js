@@ -1,5 +1,6 @@
 const Product = require("../models/Product");
 const mongoose = require("mongoose");
+const StockHistory = require("../models/StockHistory");
 const addProduct = async (req, res) => {
     try {
 
@@ -248,10 +249,128 @@ const deleteProduct = async(req,res)=>
         });
     }
 };
+const updateStock = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { operation, quantity, reason = "other" } = req.body;
+
+        // Validate Product ID
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Product ID",
+            });
+        }
+
+        // Validate quantity
+        if (
+            quantity === undefined ||
+            !Number.isInteger(quantity) ||
+            quantity <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Quantity must be a positive integer",
+            });
+        }
+
+        // Validate operation
+        if (!["increase", "decrease"].includes(operation)) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "Operation must be 'increase' or 'decrease'",
+            });
+        }
+
+        // Validate reason
+        const allowedReasons = [
+            "restock",
+            "sale",
+            "return",
+            "damage",
+            "adjustment",
+            "other",
+        ];
+
+        if (!allowedReasons.includes(reason)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid stock update reason",
+            });
+        }
+
+        // Find active product
+        const product = await Product.findOne({
+            _id: id,
+            isActive: true,
+        });
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found",
+            });
+        }
+
+        // Store previous stock
+        const previousStock = product.stock;
+
+        // Calculate new stock
+        let newStock;
+
+        if (operation === "increase") {
+            newStock = previousStock + quantity;
+        } else {
+            if (previousStock < quantity) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Insufficient stock",
+                });
+            }
+
+            newStock = previousStock - quantity;
+        }
+
+        // Update product stock
+        product.stock = newStock;
+
+        await product.save();
+
+        // Create stock history
+        const stockHistory = await StockHistory.create({
+            product: product._id,
+            operation,
+            quantity,
+            previousStock,
+            newStock,
+            reason,
+            updatedBy: req.user._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: "Stock updated successfully",
+            stock: {
+                previousStock,
+                newStock,
+            },
+            history: stockHistory,
+        });
+    } catch (error) {
+        console.error("Stock Update Error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to update stock",
+        });
+    }
+};
 module.exports = {
     addProduct,
     getProducts,
     getProductById,
     updateProduct,
-    deleteProduct
+    deleteProduct,
+    updateStock
 };
