@@ -1,27 +1,80 @@
-const Product = require("../models/Product");
 const mongoose = require("mongoose");
+const Product = require("../models/Product");
+const Category = require("../models/Category");
 const StockHistory = require("../models/StockHistory");
 const addProduct = async (req, res) => {
     try {
+        const {
+            name,
+            description,
+            category,
+            brand,
+            price,
+            discount,
+            stock,
+            sku,
+            barcode,
+            unit,
+            images,
+        } = req.body;
 
+        // Validate Category ID
+        if (!mongoose.Types.ObjectId.isValid(category)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid Category ID",
+            });
+        }
+
+        // Check category exists and is active
+        const existingCategory = await Category.findOne({
+            _id: category,
+            isActive: true,
+        });
+
+        if (!existingCategory) {
+            return res.status(400).json({
+                success: false,
+                message: "Category not found or inactive",
+            });
+        }
+
+        // Create product
         const product = await Product.create({
-            ...req.body,
-            createdBy: req.user._id
+            name,
+            description,
+            category,
+            brand,
+            price,
+            discount,
+            stock,
+            sku,
+            barcode,
+            unit,
+            images,
+            createdBy: req.user._id,
         });
 
         res.status(201).json({
             success: true,
             message: "Product Added Successfully",
-            product
+            product,
         });
 
     } catch (error) {
 
+        // Duplicate SKU
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "SKU already exists",
+            });
+        }
+
         res.status(500).json({
             success: false,
-            message: error.message
+            message: error.message,
         });
-
     }
 };
 
@@ -143,67 +196,102 @@ const getProductById = async(req,res)=>
     }
 };
 //update the product 
-const updateProduct = async(req, res)=>
-{
-    try{
-        const {id} = req.params;
+const updateProduct = async (req, res) => {
+    try {
+        const { id } = req.params;
 
-        // validate object Id 
-        if (!mongoose.Types.ObjectId.isValid(id))
-        {
+        // Validate Product ID
+        if (!mongoose.Types.ObjectId.isValid(id)) {
             return res.status(400).json({
                 success: false,
-                message:'Invalid product ID'
+                message: "Invalid Product ID",
             });
+        }
 
-        }
-        //Find product
-        const product = await Product.findById(id);
-        if(!product)
-        {
-            return res.status(400).json({
+        // Find active product
+        const product = await Product.findOne({
+            _id: id,
+            isActive: true,
+        });
+
+        if (!product) {
+            return res.status(404).json({
                 success: false,
-                message: "Product not found"
+                message: "Product not found",
             });
         }
-        //ALlowed Fields
-        const allowedUpdates=[
+
+        // If category is being updated
+        if (req.body.category !== undefined) {
+
+            const { category } = req.body;
+
+            // Validate Category ID
+            if (!mongoose.Types.ObjectId.isValid(category)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid Category ID",
+                });
+            }
+
+            // Check category exists and active
+            const existingCategory =
+                await Category.findOne({
+                    _id: category,
+                    isActive: true,
+                });
+
+            if (!existingCategory) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Category not found or inactive",
+                });
+            }
+
+            product.category = category;
+        }
+
+        // Update allowed fields
+        const allowedFields = [
             "name",
             "description",
-            "category",
             "brand",
+            "price",
             "discount",
+            "stock",
             "barcode",
             "unit",
-            "images"
+            "images",
         ];
 
-        //update only allowed fields
-        Object.keys(req.body).forEach((key)=>
-        {
-            if(allowedUpdates.includes(key))
-            {
-                product[key]= req.body[key];
+        allowedFields.forEach((field) => {
+            if (req.body[field] !== undefined) {
+                product[field] = req.body[field];
             }
         });
-        //save
-    await product.save();
-    res.status(200).json({
-        success: true,
-        message: "Product Updated Successfully",
-        product
-    });
 
-    }
-    catch(error)
-    {
+        await product.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Product updated successfully",
+            product,
+        });
+
+    } catch (error) {
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "SKU already exists",
+            });
+        }
+
         res.status(500).json({
-            success : false,
-            message : error.message
+            success: false,
+            message: error.message,
         });
     }
-
-    
 };
 const deleteProduct = async(req,res)=>
 {
