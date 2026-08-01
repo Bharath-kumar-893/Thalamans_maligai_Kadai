@@ -9,6 +9,8 @@ const adminRoutes =require("./routes/adminRoutes");
 const productRoutes = require("./routes/productRoutes");
 const stockRoutes = require("./routes/stockRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
+const cartRoutes = require("./routes/cartRoutes");
+const errorHandler = require("./middleware/errorMiddleware");
 dotenv.config();
 
 connectDB();
@@ -25,11 +27,16 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/stock", stockRoutes);
 app.use("/api/categories", categoryRoutes);
+app.use("/api/cart", cartRoutes);
+
 
 app.get("/", (req, res) => {
     res.send("Supermarket API Running");
 });
 
+
+
+app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {

@@ -1,320 +1,203 @@
 const mongoose = require("mongoose");
 const Category = require("../models/Category");
+const asyncHandler = require("../middleware/asyncHandler");
+const ApiError = require("../utils/ApiError");
 
-const createCategory = async (req, res) => {
-    try {
+// Create Category
+const createCategory = asyncHandler(async (req, res) => {
+    const { name, description = "" } = req.body;
 
-        const { name, description = "" } = req.body;
-
-        // Validate name
-        if (!name || !name.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "Category name is required",
-            });
-        }
-
-        // Check duplicate category
-        const existingCategory = await Category.findOne({
-            name: name.trim(),
-        });
-
-        if (existingCategory) {
-            return res.status(409).json({
-                success: false,
-                message: "Category already exists",
-            });
-        }
-
-        const category = await Category.create({
-            name: name.trim(),
-            description: description.trim(),
-            createdBy: req.user._id,
-        });
-
-        res.status(201).json({
-            success: true,
-            message: "Category created successfully",
-            category,
-        });
-
-    } catch (error) {
-
-        console.error("Create Category Error:", error);
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to create category",
-        });
+    if (!name || !name.trim()) {
+        throw new ApiError(400, "Category name is required");
     }
-};
-const getCategories = async (req, res) => {
-    try {
-        let {
-            page = 1,
-            limit = 10,
-            search = "",
-            sort = "createdAt",
-            order = "desc",
-        } = req.query;
 
-        // Pagination validation
-        page = Math.max(1, parseInt(page) || 1);
+    const existingCategory = await Category.findOne({
+        name: name.trim(),
+        isActive: true,
+    });
 
-        limit = Math.max(
-            1,
-            Math.min(100, parseInt(limit) || 10)
-        );
+    if (existingCategory) {
+        throw new ApiError(409, "Category already exists");
+    }
 
-        // Allowed sorting fields
-        const allowedSortFields = [
-            "name",
-            "createdAt",
-            "updatedAt",
-        ];
+    const category = await Category.create({
+        name: name.trim(),
+        description: description.trim(),
+        createdBy: req.user._id,
+    });
 
-        if (!allowedSortFields.includes(sort)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid sort field",
-            });
-        }
+    res.status(201).json({
+        success: true,
+        message: "Category created successfully",
+        category,
+    });
+});
 
-        // Build query
-        const query = {
-            isActive: true,
+// Get Categories
+const getCategories = asyncHandler(async (req, res) => {
+    let {
+        page = 1,
+        limit = 10,
+        search = "",
+        sort = "createdAt",
+        order = "desc",
+    } = req.query;
+
+    page = Math.max(1, parseInt(page) || 1);
+    limit = Math.max(1, Math.min(100, parseInt(limit) || 10));
+
+    const allowedSortFields = ["name", "createdAt", "updatedAt"];
+
+    if (!allowedSortFields.includes(sort)) {
+        throw new ApiError(400, "Invalid sort field");
+    }
+
+    const query = {
+        isActive: true,
+    };
+
+    if (search.trim()) {
+        query.name = {
+            $regex: search.trim(),
+            $options: "i",
         };
-
-        // Search category name
-        if (search.trim()) {
-            query.name = {
-                $regex: search.trim(),
-                $options: "i",
-            };
-        }
-
-        // Sorting
-        const sortOption = {
-            [sort]: order === "asc" ? 1 : -1,
-        };
-
-        // Pagination
-        const skip = (page - 1) * limit;
-
-        // Fetch categories
-        const categories = await Category.find(query)
-            .populate("createdBy", "name email")
-            .sort(sortOption)
-            .skip(skip)
-            .limit(limit)
-            .lean();
-
-        // Count total
-        const totalCategories =
-            await Category.countDocuments(query);
-
-        const totalPages = Math.ceil(
-            totalCategories / limit
-        );
-
-        res.status(200).json({
-            success: true,
-            currentPage: page,
-            categoriesPerPage: limit,
-            totalPages,
-            totalCategories,
-            hasNextPage: page < totalPages,
-            hasPreviousPage: page > 1,
-            categories,
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Get Categories Error:",
-            error
-        );
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to fetch categories",
-        });
     }
-};
-const getCategoryById = async (req, res) => {
-    try {
-        const { id } = req.params;
 
-        // Validate ObjectId
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid Category ID",
-            });
-        }
+    const sortOption = {
+        [sort]: order === "asc" ? 1 : -1,
+    };
 
-        // Find active category
-        const category = await Category.findOne({
-            _id: id,
-            isActive: true,
-        })
-            .populate("createdBy", "name email")
-            .lean();
+    const skip = (page - 1) * limit;
 
-        // Category not found
-        if (!category) {
-            return res.status(404).json({
-                success: false,
-                message: "Category not found",
-            });
-        }
+    const categories = await Category.find(query)
+        .populate("createdBy", "name email")
+        .sort(sortOption)
+        .skip(skip)
+        .limit(limit)
+        .lean();
 
-        res.status(200).json({
-            success: true,
-            category,
-        });
+    const totalCategories = await Category.countDocuments(query);
 
-    } catch (error) {
+    const totalPages = Math.ceil(totalCategories / limit);
 
-        console.error(
-            "Get Category By ID Error:",
-            error
-        );
+    res.status(200).json({
+        success: true,
+        currentPage: page,
+        categoriesPerPage: limit,
+        totalPages,
+        totalCategories,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+        categories,
+    });
+});
 
-        res.status(500).json({
-            success: false,
-            message: "Failed to fetch category",
-        });
+// Get Category By ID
+const getCategoryById = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, "Invalid Category ID");
     }
-};
-const updateCategory = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { name, description } = req.body;
 
-        // Validate Category ID
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid Category ID",
-            });
-        }
+    const category = await Category.findOne({
+        _id: id,
+        isActive: true,
+    })
+        .populate("createdBy", "name email")
+        .lean();
 
-        // Validate name
-        if (!name || !name.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "Category name is required",
-            });
-        }
-
-        // Find active category
-        const category = await Category.findOne({
-            _id: id,
-            isActive: true,
-        });
-
-        if (!category) {
-            return res.status(404).json({
-                success: false,
-                message: "Category not found",
-            });
-        }
-
-        // Check duplicate name
-        const duplicateCategory = await Category.findOne({
-            _id: { $ne: id },
-            name: name.trim(),
-            isActive: true,
-        });
-
-        if (duplicateCategory) {
-            return res.status(409).json({
-                success: false,
-                message: "Another category with this name already exists",
-            });
-        }
-
-        // Update fields
-        category.name = name.trim();
-
-        if (description !== undefined) {
-            category.description = description.trim();
-        }
-
-        await category.save();
-
-        res.status(200).json({
-            success: true,
-            message: "Category updated successfully",
-            category,
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Update Category Error:",
-            error
-        );
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to update category",
-        });
+    if (!category) {
+        throw new ApiError(404, "Category not found");
     }
-};
-const deleteCategory = async (req, res) => {
-    try {
-        const { id } = req.params;
 
-        // Validate Category ID
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid Category ID",
-            });
-        }
+    res.status(200).json({
+        success: true,
+        category,
+    });
+});
 
-        // Find active category
-        const category = await Category.findOne({
-            _id: id,
-            isActive: true,
-        });
+// Update Category
+const updateCategory = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const { name, description } = req.body;
 
-        if (!category) {
-            return res.status(404).json({
-                success: false,
-                message: "Category not found",
-            });
-        }
-
-        // Soft delete
-        category.isActive = false;
-
-        await category.save();
-
-        res.status(200).json({
-            success: true,
-            message: "Category deleted successfully",
-        });
-
-    } catch (error) {
-
-        console.error(
-            "Delete Category Error:",
-            error
-        );
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to delete category",
-        });
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, "Invalid Category ID");
     }
-};
+
+    if (!name || !name.trim()) {
+        throw new ApiError(400, "Category name is required");
+    }
+
+    const category = await Category.findOne({
+        _id: id,
+        isActive: true,
+    });
+
+    if (!category) {
+        throw new ApiError(404, "Category not found");
+    }
+
+    const duplicateCategory = await Category.findOne({
+        _id: { $ne: id },
+        name: name.trim(),
+        isActive: true,
+    });
+
+    if (duplicateCategory) {
+        throw new ApiError(
+            409,
+            "Another category with this name already exists"
+        );
+    }
+
+    category.name = name.trim();
+
+    if (description !== undefined) {
+        category.description = description.trim();
+    }
+
+    await category.save();
+
+    res.status(200).json({
+        success: true,
+        message: "Category updated successfully",
+        category,
+    });
+});
+
+// Delete Category
+const deleteCategory = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        throw new ApiError(400, "Invalid Category ID");
+    }
+
+    const category = await Category.findOne({
+        _id: id,
+        isActive: true,
+    });
+
+    if (!category) {
+        throw new ApiError(404, "Category not found");
+    }
+
+    category.isActive = false;
+
+    await category.save();
+
+    res.status(200).json({
+        success: true,
+        message: "Category deleted successfully",
+    });
+});
+
 module.exports = {
     createCategory,
     getCategories,
     getCategoryById,
     updateCategory,
-    deleteCategory
+    deleteCategory,
 };
