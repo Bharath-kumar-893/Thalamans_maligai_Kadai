@@ -11,6 +11,7 @@ const stockRoutes = require("./routes/stockRoutes");
 const categoryRoutes = require("./routes/categoryRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const errorHandler = require("./middleware/errorMiddleware");
+const orderRoutes = require("./routes/orderRoutes");
 dotenv.config();
 
 connectDB();
@@ -28,6 +29,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/stock", stockRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);
+app.use("/api/orders", orderRoutes);
 
 
 app.get("/", (req, res) => {
